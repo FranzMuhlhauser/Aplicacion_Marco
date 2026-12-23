@@ -1,0 +1,52 @@
+/**
+ * @fileoverview Firebase Security Rules for the ControlMate application.
+ *
+ * @description
+ * This ruleset enforces a strict user-ownership model for private data,
+ * and allows public read access for the public vehicle gallery.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    function isValidVehicleData(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * @description Private user data. Only the owner can access.
+     */
+    match /users/{userId} {
+      allow get, update, delete: if isOwner(userId);
+      allow create: if isSignedIn(); // Allow any signed-in user to create their own profile
+
+      /**
+       * @description Private vehicle data for a specific user.
+       */
+       match /vehicles/{vehicleId} {
+         allow list, get: if isOwner(userId);
+         allow create: if isOwner(userId) && isValidVehicleData(userId);
+         allow update, delete: if isOwner(userId);
+       }
+    }
+    
+    /**
+     * @description Public vehicle gallery.
+     * Anyone can read the list of public vehicles.
+     * Only authenticated users can add/update/delete vehicles from the public gallery.
+     */
+    match /publicVehicles/{vehicleId} {
+        allow get, list: if true;
+        allow write: if isSignedIn();
+    }
+  }
+}

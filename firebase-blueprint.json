@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user account in the ControlMate application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address of the user.",
+          "format": "email"
+        }
+      },
+      "required": [
+        "id",
+        "email"
+      ]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Represents a vehicle registered by a user.",
+      "type": "object",
+      "properties": {
+        "marca": {
+          "type": "string",
+          "description": "The brand of the vehicle."
+        },
+        "modelo": {
+          "type": "string",
+          "description": "The model of the vehicle."
+        },
+        "ano": {
+          "type": "number",
+          "description": "The manufacturing year of the vehicle."
+        },
+        "descripcion": {
+          "type": "string",
+          "description": "A description of the vehicle."
+        },
+        "userId": {
+          "type": "string",
+          "description": "The ID of the user who owns the vehicle."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "The data URL of the vehicle's image."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The timestamp when the vehicle was created."
+        },
+        "isPublic": {
+            "type": "boolean",
+            "description": "Indicates if the vehicle is publicly visible."
+        }
+      },
+      "required": [
+        "marca",
+        "modelo",
+        "userId",
+        "createdAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profile information.  Secured by path-based ownership.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "users/{userId}/vehicles/{vehicleId}",
+        "definition": {
+          "entityName": "Vehicle",
+          "schema": {
+            "$ref": "#/backend/entities/Vehicle"
+          },
+          "description": "Stores vehicle information for a specific user. Secured by path-based ownership.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            },
+            {
+              "name": "vehicleId",
+              "description": "The unique identifier of the vehicle."
+            }
+          ]
+        }
+      },
+      {
+        "path": "publicVehicles/{vehicleId}",
+        "definition": {
+            "entityName": "Vehicle",
+            "schema": {
+                "$ref": "#/backend/entities/Vehicle"
+            },
+            "description": "Stores vehicles that are publicly visible in the gallery. Anyone can read, only authenticated users can write.",
+            "params": [{
+                "name": "vehicleId",
+                "description": "The unique identifier of the vehicle."
+            }]
+        }
+      }
+    ],
+    "reasoning": "Based on the requirements, the most straightforward approach is to use path-based ownership for user data.  Each user's data will be stored under their unique user ID. This approach ensures authorization independence because access control is based on the user's ID in the path, eliminating the need for `get()` calls to parent documents.  The `users/{userId}` collection stores user profile information. The `users/{userId}/vehicles/{vehicleId}` subcollection stores vehicles for that user, ensuring data isolation. A separate top-level collection 'publicVehicles' is added for the public gallery."
+  }
+}

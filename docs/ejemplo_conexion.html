@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conexión a ControlMate DB</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f0f2f5; color: #1c1e21; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+        .container { background-color: #fff; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 100%; max-width: 500px; }
+        h1, h2 { text-align: center; }
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; margin-bottom: 0.5rem; font-weight: 600; }
+        input { width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { width: 100%; padding: 0.75rem; border: none; border-radius: 6px; background-color: #007bff; color: white; font-size: 1rem; cursor: pointer; transition: background-color 0.2s; margin-top: 0.5rem; }
+        button:hover { background-color: #0056b3; }
+        #userInfo, #vehicleList { margin-top: 2rem; }
+        #login-form { display: block; }
+        #app-content { display: none; } /* Oculto hasta iniciar sesión */
+        #logoutButton { background-color: #dc3545; }
+        #logoutButton:hover { background-color: #c82333; }
+        ul { list-style: none; padding: 0; }
+        li { background-color: #f9f9f9; border: 1px solid #eee; padding: 1rem; margin-bottom: 0.5rem; border-radius: 4px; }
+        .error { color: red; text-align: center; margin-top: 1rem; }
+        .success { color: green; text-align: center; margin-top: 1rem; }
+        #changePasswordForm { border-top: 1px solid #ddd; padding-top: 1.5rem; margin-top: 1.5rem; }
+        #changePasswordButton { background-color: #ffc107; color: #333; }
+        #changePasswordButton:hover { background-color: #e0a800; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="login-form">
+            <h1>Portal de ControlMate</h1>
+            <p style="text-align: center;">Inicia sesión o regístrate para ver tus vehículos.</p>
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" placeholder="tu@email.com" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Contraseña</label>
+                <input type="password" id="password" placeholder="••••••••" required>
+            </div>
+            <button id="loginButton">Iniciar Sesión / Registrarse</button>
+            <p id="authError" class="error"></p>
+        </div>
+
+        <div id="app-content">
+            <h2 id="welcomeMessage"></h2>
+            
+            <div id="vehicleList">
+                <h3>Mis Vehículos</h3>
+                <ul id="vehicles">
+                    </ul>
+                <div id="loading" style="text-align: center;">Cargando vehículos...</div>
+            </div>
+            
+            <div id="changePasswordForm">
+                <h3>🔒 Cambiar Contraseña</h3>
+                <p id="passwordInfo" style="font-size: 0.9em; color: #666;">Solo funciona si iniciaste sesión hace poco. Si pasa mucho tiempo, Firebase podría requerir que vuelvas a iniciar sesión.</p>
+                <div class="form-group">
+                    <label for="newPassword">Nueva Contraseña</label>
+                    <input type="password" id="newPassword" placeholder="Contraseña segura (mín. 6 caracteres)" required>
+                </div>
+                <button id="changePasswordButton">Actualizar Contraseña</button>
+                <p id="passwordMessage" class="error"></p>
+            </div>
+            
+            <button id="logoutButton">Cerrar Sesión</button>
+        </div>
+    </div>
+
+
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        // Paso 2: Usar la configuración de Firebase de tu proyecto ControlMate
+        const firebaseConfig = {
+            "projectId": "studio-2915048140-8842d",
+            "appId": "1:217032191386:web:7892ce2f30b8e771e65e23",
+            "apiKey": "AIzaSyDaWjbYzpgZX7uq8uw0dhkAk8es7kD-WD4",
+            "authDomain": "studio-2915048140-8842d.firebaseapp.com",
+            "messagingSenderId": "217032191386"
+        };
+
+        // Paso 3: Inicializar Firebase y obtener acceso a los servicios
+        const app = firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth(); 
+        const db = firebase.firestore();
+
+        // --- LÓGICA DE LA APLICACIÓN ---
+
+        // Referencias a los elementos del HTML
+        const loginForm = document.getElementById('login-form');
+        const appContent = document.getElementById('app-content');
+        const loginButton = document.getElementById('loginButton');
+        const logoutButton = document.getElementById('logoutButton');
+        const changePasswordButton = document.getElementById('changePasswordButton'); // NUEVO
+        const newPasswordInput = document.getElementById('newPassword'); // NUEVO
+        const passwordMessageElement = document.getElementById('passwordMessage'); // NUEVO
+        const welcomeMessage = document.getElementById('welcomeMessage');
+        const vehicleListElement = document.getElementById('vehicles');
+        const loadingElement = document.getElementById('loading');
+        const authErrorElement = document.getElementById('authError');
+
+        // Función para mostrar/ocultar secciones
+        function showView(isLoggedIn) {
+            if (isLoggedIn) {
+                loginForm.style.display = 'none';
+                appContent.style.display = 'block';
+            } else {
+                loginForm.style.display = 'block';
+                appContent.style.display = 'none';
+            }
+        }
+        
+        // Función para cargar los vehículos de un usuario
+        function loadVehicles(userId) {
+            // Lógica para cargar vehículos (sin cambios)
+            loadingElement.style.display = 'block';
+            vehicleListElement.innerHTML = ''; 
+            
+            const vehiclesRef = db.collection(`users/${userId}/vehicles`);
+
+            vehiclesRef.get().then((querySnapshot) => {
+                loadingElement.style.display = 'none';
+                if (querySnapshot.empty) {
+                    vehicleListElement.innerHTML = '<li>No tienes vehículos registrados.</li>';
+                    return;
+                }
+                querySnapshot.forEach((doc) => {
+                    const vehicle = doc.data();
+                    const vehicleItem = document.createElement('li');
+                    vehicleItem.innerHTML = `<strong>${vehicle.marca} ${vehicle.modelo}</strong> (${vehicle.ano || 'Sin año'})`;
+                    vehicleListElement.appendChild(vehicleItem);
+                });
+            }).catch(error => {
+                console.error("Error al cargar vehículos:", error);
+                loadingElement.innerText = "Error al cargar vehículos.";
+            });
+        }
+
+        // --- MANEJO DE AUTENTICACIÓN ---
+
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                console.log('Usuario conectado:', user.email, 'con ID:', user.uid);
+                welcomeMessage.innerText = `Bienvenido, ${user.email}`;
+                showView(true);
+                loadVehicles(user.uid); 
+                passwordMessageElement.className = 'error'; // Limpiar mensajes de contraseña al cambiar de usuario
+                passwordMessageElement.innerText = '';
+                newPasswordInput.value = ''; // Limpiar campo de nueva contraseña
+            } else {
+                console.log('Usuario desconectado.');
+                showView(false);
+                vehicleListElement.innerHTML = ''; 
+            }
+        });
+        
+        // Manejador del botón de Iniciar Sesión / Registrarse (sin cambios)
+        loginButton.addEventListener('click', () => {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            authErrorElement.innerText = '';
+
+            if (!email || !password) {
+                authErrorElement.innerText = 'Por favor, introduce email y contraseña.';
+                return;
+            }
+
+            auth.signInWithEmailAndPassword(email, password)
+                .then(userCredential => {
+                    console.log('Inicio de sesión exitoso!');
+                })
+                .catch(error => {
+                    if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
+                        console.log('Usuario no encontrado o credencial inválida, intentando registrar...');
+                        auth.createUserWithEmailAndPassword(email, password)
+                            .then(userCredential => {
+                                console.log('¡Registro y conexión exitosos!');
+                            })
+                            .catch(signUpError => {
+                                console.error('Error de registro:', signUpError);
+                                authErrorElement.innerText = signUpError.message;
+                            });
+                    } else {
+                        console.error('Error de autenticación:', error);
+                        authErrorElement.innerText = 'Error: ' + error.message;
+                    }
+                });
+        });
+
+        // NUEVO: Manejador del botón de Cambiar Contraseña
+        changePasswordButton.addEventListener('click', () => {
+            const newPassword = newPasswordInput.value;
+            passwordMessageElement.innerText = '';
+            passwordMessageElement.className = 'error';
+            
+            if (!newPassword || newPassword.length < 6) {
+                passwordMessageElement.innerText = 'La nueva contraseña debe tener al menos 6 caracteres.';
+                return;
+            }
+            
+            const user = auth.currentUser;
+
+            if (user) {
+                user.updatePassword(newPassword)
+                    .then(() => {
+                        // Éxito: La contraseña fue actualizada.
+                        passwordMessageElement.className = 'success';
+                        passwordMessageElement.innerText = '¡Contraseña actualizada con éxito! Se cerrará la sesión por seguridad.';
+                        newPasswordInput.value = ''; // Limpiar el campo
+                        
+                        // Cierra la sesión automáticamente para que el usuario use la nueva contraseña.
+                        setTimeout(() => {
+                            auth.signOut(); 
+                        }, 2000); 
+
+                    })
+                    .catch((error) => {
+                        // Fracaso: Puede ser por contraseña débil, o la más común: sesión antigua.
+                        console.error("Error al actualizar la contraseña:", error);
+                        
+                        if (error.code === 'auth/requires-recent-login') {
+                            passwordMessageElement.innerText = 'Error: Por seguridad, debes cerrar sesión y volver a iniciarla INMEDIATAMENTE para poder cambiar la contraseña.';
+                        } else {
+                            passwordMessageElement.innerText = 'Error: ' + error.message;
+                        }
+                    });
+            } else {
+                passwordMessageElement.innerText = 'Error: No hay un usuario conectado para cambiar la contraseña.';
+            }
+        });
+
+
+        // Manejador del botón de Cerrar Sesión (sin cambios)
+        logoutButton.addEventListener('click', () => {
+            auth.signOut();
+        });
+
+    </script>
+</body>
+</html>
